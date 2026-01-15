@@ -56,11 +56,11 @@
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    border-radius: var(--radius-md);
-    font-weight: var(--font-weight-medium);
+    border-radius: var(--radius--lg);
+    font-weight: var(--font-weight--medium);
     transition: var(--transition-fast);
     cursor: pointer;
-    border: none;
+    border: 1px solid transparent;
     outline: none;
   }
 
@@ -70,66 +70,66 @@
   }
 
   .base-button--sm {
-    padding: 0.375rem 0.75rem;
-    font-size: var(--font-size-sm);
+    padding: var(--spacing--4xs) var(--spacing--xs);
+    font-size: var(--font-size--xs);
   }
 
   .base-button--md {
-    padding: 0.5rem 1rem;
-    font-size: var(--font-size-base);
+    padding: var(--spacing--3xs) var(--spacing--sm);
+    font-size: var(--font-size--sm);
   }
 
   .base-button--lg {
-    padding: 0.75rem 1.5rem;
-    font-size: var(--font-size-lg);
+    padding: var(--spacing--2xs) var(--spacing--md);
+    font-size: var(--font-size--md);
   }
 
   .base-button--primary {
-    background-color: var(--color-primary);
-    color: var(--color-text-inverse);
+    background-color: var(--button--color--background--primary);
+    color: var(--button--color--text--primary);
+    border-color: var(--button--border-color--primary);
   }
 
   .base-button--primary:hover:not(:disabled) {
-    background-color: var(--color-primary-hover);
+    background-color: var(--color--orange-400);
   }
 
   .base-button--primary:active:not(:disabled) {
-    background-color: var(--color-primary-active);
+    background-color: var(--color--orange-500);
   }
 
   .base-button--secondary {
-    background-color: var(--color-secondary);
-    color: var(--color-text-inverse);
+    background-color: var(--button--color--background--secondary);
+    color: var(--button--color--text--secondary);
+    border-color: var(--button--border-color--secondary);
   }
 
   .base-button--secondary:hover:not(:disabled) {
-    opacity: 0.9;
+    background-color: var(--button--color--background--secondary--hover);
   }
 
   .base-button--outline {
-    border: 1px solid var(--color-primary);
-    background-color: transparent;
-    color: var(--color-primary);
+    border: 1px solid var(--color--foreground);
+    background-color: var(--color--background--light-3);
+    color: var(--color--text--shade-1);
   }
 
   .base-button--outline:hover:not(:disabled) {
-    background-color: var(--color-primary);
-    color: var(--color-text-inverse);
+    background-color: var(--color--background--light-1);
   }
 
   .base-button--ghost {
     background-color: transparent;
-    color: var(--color-primary);
+    color: var(--color--text--shade-1);
   }
 
   .base-button--ghost:hover:not(:disabled) {
-    background-color: var(--color-primary);
-    color: var(--color-text-inverse);
+    background-color: var(--color--background--light-1);
   }
 
   .base-button--danger {
-    background-color: var(--color-error);
-    color: var(--color-text-inverse);
+    background-color: var(--color--danger);
+    color: var(--color--text--tint-3);
   }
 
   .base-button--danger:hover:not(:disabled) {

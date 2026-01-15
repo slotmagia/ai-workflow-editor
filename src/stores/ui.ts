@@ -15,16 +15,16 @@ export const useUIStore = defineStore('ui', () => {
   // 主题配置
   const themeConfig = ref<ThemeConfig>({
     mode: 'light',
-    primaryColor: '#3b82f6',
+    primaryColor: '#ff6d5a',
     borderRadius: 8,
     fontSize: 14,
   })
 
   // 布局配置
   const layoutConfig = ref<LayoutConfig>({
-    sidebarWidth: 250,
-    propertiesPanelWidth: 300,
-    toolbarHeight: 60,
+    sidebarWidth: 360,
+    propertiesPanelWidth: 360,
+    toolbarHeight: 56,
     miniMapVisible: true,
     controlsVisible: true,
   })
@@ -115,8 +115,11 @@ export const useUIStore = defineStore('ui', () => {
   const applyTheme = () => {
     const root = document.documentElement
     root.setAttribute('data-theme', currentTheme.value)
+    root.style.setProperty('--color-primary', themeConfig.value.primaryColor)
     root.style.setProperty('--primary-color', themeConfig.value.primaryColor)
+    root.style.setProperty('--border-radius-base', `${themeConfig.value.borderRadius}px`)
     root.style.setProperty('--border-radius', `${themeConfig.value.borderRadius}px`)
+    root.style.setProperty('--font-size-base', `${themeConfig.value.fontSize}px`)
     root.style.setProperty('--font-size', `${themeConfig.value.fontSize}px`)
   }
 
@@ -328,14 +331,14 @@ export const useUIStore = defineStore('ui', () => {
     userPreferences.value = {
       theme: {
         mode: 'light',
-        primaryColor: '#3b82f6',
+        primaryColor: '#ff6d5a',
         borderRadius: 8,
         fontSize: 14,
       },
       layout: {
-        sidebarWidth: 250,
-        propertiesPanelWidth: 300,
-        toolbarHeight: 60,
+        sidebarWidth: 360,
+        propertiesPanelWidth: 360,
+        toolbarHeight: 56,
         miniMapVisible: true,
         controlsVisible: true,
       },
