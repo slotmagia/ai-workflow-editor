@@ -1,15 +1,16 @@
 <script setup lang="ts">
-  import { ref, onMounted } from 'vue'
-  import { VueFlow, useVueFlow, Panel } from '@vue-flow/core'
+  import { ref, onMounted, watch, computed } from 'vue'
+  import { VueFlow, useVueFlow } from '@vue-flow/core'
   import { useWorkflowStore } from '@/stores/workflow'
   import { useUIStore } from '@/stores/ui'
   import NodeToolbar from './workflow/panels/NodeToolbar.vue'
-  import ExecutionPanel from './workflow/panels/ExecutionPanel.vue'
+  import NodeDetailsPanel from './workflow/panels/NodeDetailsPanel.vue'
   import LLMNode from './workflow/nodes/LLMNode.vue'
   import ConditionNode from './workflow/nodes/ConditionNode.vue'
   import LoopNode from './workflow/nodes/LoopNode.vue'
   import ApiNode from './workflow/nodes/ApiNode.vue'
   import AggregateNode from './workflow/nodes/AggregateNode.vue'
+  import { useWorkflowExecution } from '@/composables/useWorkflowExecution'
   import type { NodeType, AINodeData, WorkflowNode, WorkflowEdge } from '@/types'
 
   // 初始化Vue Flow
@@ -18,6 +19,11 @@
   // 声明store变量
   let workflowStore: ReturnType<typeof useWorkflowStore>
   let uiStore: ReturnType<typeof useUIStore>
+
+  const execution = useWorkflowExecution()
+
+  const canExecute = computed(() => execution.canExecute.value)
+  const isExecuting = computed(() => execution.isExecuting.value)
 
   // 画布容器引用
   const vueFlowWrapper = ref<HTMLElement>()
@@ -129,6 +135,18 @@
     workflowStore.selectNode(nodeId)
   }
 
+  const handleExecute = async () => {
+    if (!workflowStore) return
+    await execution.executeWorkflow(
+      workflowStore.nodes as WorkflowNode[],
+      workflowStore.edges as WorkflowEdge[]
+    )
+  }
+
+  const handleStop = () => {
+    execution.stopExecution()
+  }
+
   // 连接处理
   onConnect(params => {
     if (!workflowStore) return
@@ -159,22 +177,53 @@
     workflowStore.addNodes(initialNodes as WorkflowNode[])
     workflowStore.addEdges(initialEdges)
   })
+
+  watch(
+    () => execution.currentExecutingNode.value,
+    (nodeId, oldNodeId) => {
+      if (!workflowStore) return
+      if (oldNodeId) {
+        workflowStore.updateNodeData(oldNodeId, { status: 'idle' })
+      }
+      if (nodeId) {
+        workflowStore.updateNodeData(nodeId, { status: 'running' })
+      }
+    }
+  )
+
+  watch(
+    () => execution.executionStatus.value,
+    (status, oldStatus) => {
+      if (!workflowStore) return
+      if (status === 'completed' && oldStatus === 'running') {
+        workflowStore.nodes.forEach(node => {
+          workflowStore.updateNodeData(node.id, { status: 'success' })
+        })
+      } else if (status === 'failed') {
+        if (execution.currentExecutingNode.value) {
+          workflowStore.updateNodeData(execution.currentExecutingNode.value, {
+            status: 'error',
+          })
+        }
+      } else if (status === 'idle') {
+        workflowStore.nodes.forEach(node => {
+          workflowStore.updateNodeData(node.id, { status: 'idle' })
+        })
+      }
+    }
+  )
 </script>
 
 <template>
   <div class="workflow-editor">
     <!-- 侧边栏 -->
-    <div
-      v-if="!uiStore || !uiStore.sidebarCollapsed"
-      class="sidebar"
-      :style="{ width: `${uiStore?.layoutConfig.sidebarWidth || 280}px` }"
-    >
-      
-      
-      <div style="border: 2px solid blue; margin: 10px;">
+      <div
+        v-if="!uiStore || !uiStore.sidebarCollapsed"
+        class="sidebar"
+        :style="{ width: `${uiStore?.layoutConfig.sidebarWidth || 360}px` }"
+      >
         <NodeToolbar @add-node="handleAddNode" />
       </div>
-    </div>
 
     <!-- 主编辑区域 -->
     <div class="editor-main">
@@ -206,7 +255,7 @@
             @click="workflowStore?.undo()"
             title="撤销"
           >
-            ↶
+            Undo
           </button>
           <button
             class="toolbar-button"
@@ -214,13 +263,22 @@
             @click="workflowStore?.redo()"
             title="重做"
           >
-            ↷
+            Redo
           </button>
 
           <div class="toolbar-separator"></div>
 
-          <button class="toolbar-button" title="运行工作流">▶️</button>
-          <button class="toolbar-button" title="停止">⏹️</button>
+          <button
+            class="toolbar-button primary"
+            :disabled="!canExecute"
+            @click="handleExecute"
+            title="运行工作流"
+          >
+            {{ isExecuting ? '运行中' : '运行' }}
+          </button>
+          <button class="toolbar-button" :disabled="!isExecuting" @click="handleStop" title="停止">
+            停止
+          </button>
         </div>
 
         <div class="toolbar-center">
@@ -233,8 +291,8 @@
         </div>
 
         <div class="toolbar-right">
-          <button class="toolbar-button" title="适应视图">🎯</button>
-          <button class="toolbar-button" title="缩放重置">🔍</button>
+          <button class="toolbar-button" title="适应视图">适应</button>
+          <button class="toolbar-button" title="缩放重置">重置</button>
           <button
             v-if="uiStore"
             @click="uiStore.togglePropertiesPanel()"
@@ -267,8 +325,22 @@
         >
           <!-- 自定义节点模板 -->
           <template #node-input="props">
-            <div class="custom-node input-node">
-              <div class="node-content">📥 {{ props.data.label }}</div>
+            <div
+              :class="[
+                'n8n-node',
+                'n8n-node--type-input',
+                'n8n-node--trigger',
+                props.selected ? 'n8n-node--selected' : '',
+                props.data.status ? `n8n-node--${props.data.status}` : '',
+              ]"
+            >
+              <div class="n8n-node__icon">
+                <span>IN</span>
+              </div>
+              <div class="n8n-node__label">
+                <div class="n8n-node__title">{{ props.data.label }}</div>
+                <div class="n8n-node__subtitle">触发器</div>
+              </div>
             </div>
           </template>
 
@@ -322,28 +394,62 @@
             />
           </template>
 
+          <template #node-processor="props">
+            <div
+              :class="[
+                'n8n-node',
+                'n8n-node--type-processor',
+                props.selected ? 'n8n-node--selected' : '',
+                props.data.status ? `n8n-node--${props.data.status}` : '',
+              ]"
+            >
+              <div class="n8n-node__icon">
+                <span>PROC</span>
+              </div>
+              <div class="n8n-node__label">
+                <div class="n8n-node__title">{{ props.data.label }}</div>
+                <div class="n8n-node__subtitle">处理节点</div>
+              </div>
+            </div>
+          </template>
+
           <template #node-default="props">
-            <div class="custom-node default-node">
-              <div class="node-content">⚙️ {{ props.data.label }}</div>
+            <div
+              :class="[
+                'n8n-node',
+                'n8n-node--type-processor',
+                props.selected ? 'n8n-node--selected' : '',
+                props.data.status ? `n8n-node--${props.data.status}` : '',
+              ]"
+            >
+              <div class="n8n-node__icon">
+                <span>PROC</span>
+              </div>
+              <div class="n8n-node__label">
+                <div class="n8n-node__title">{{ props.data.label }}</div>
+                <div class="n8n-node__subtitle">处理节点</div>
+              </div>
             </div>
           </template>
 
           <template #node-output="props">
-            <div class="custom-node output-node">
-              <div class="node-content">📤 {{ props.data.label }}</div>
-            </div>
-          </template>
-
-          <!-- 自定义面板 -->
-          <Panel position="top-right" class="workflow-panel">
-            <div class="panel-content">
-              <div class="panel-title">工作流控制</div>
-              <div class="panel-buttons">
-                <button class="panel-button primary">保存</button>
-                <button class="panel-button">导出</button>
+            <div
+              :class="[
+                'n8n-node',
+                'n8n-node--type-output',
+                props.selected ? 'n8n-node--selected' : '',
+                props.data.status ? `n8n-node--${props.data.status}` : '',
+              ]"
+            >
+              <div class="n8n-node__icon">
+                <span>OUT</span>
+              </div>
+              <div class="n8n-node__label">
+                <div class="n8n-node__title">{{ props.data.label }}</div>
+                <div class="n8n-node__subtitle">输出</div>
               </div>
             </div>
-          </Panel>
+          </template>
         </VueFlow>
       </div>
     </div>
@@ -352,9 +458,9 @@
     <div
       v-if="!uiStore || !uiStore.propertiesPanelCollapsed"
       class="properties-panel"
-      :style="{ width: `${uiStore?.layoutConfig.propertiesPanelWidth || 320}px` }"
+      :style="{ width: `${uiStore?.layoutConfig.propertiesPanelWidth || 360}px` }"
     >
-      <ExecutionPanel />
+      <NodeDetailsPanel />
     </div>
   </div>
 </template>
@@ -364,13 +470,13 @@
     width: 100%;
     height: 100%;
     display: flex;
-    background: var(--color-background);
+    background: var(--color--background);
   }
 
   .sidebar {
     height: 100%;
-    background: var(--color-surface);
-    border-right: 1px solid var(--color-border);
+    background: var(--color--background--light-2);
+    border-right: var(--border);
     overflow: hidden;
     transition: width var(--transition-normal);
   }
@@ -386,9 +492,9 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: var(--spacing-sm) var(--spacing-md);
-    background: var(--color-surface);
-    border-bottom: 1px solid var(--color-border);
+    padding: var(--spacing--3xs) var(--spacing--sm);
+    background: var(--color--background--light-3);
+    border-bottom: var(--border);
     height: 48px;
   }
 
@@ -409,27 +515,37 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 32px;
+    min-width: 64px;
     height: 32px;
-    border: none;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--color-text);
+    border: 1px solid var(--color--foreground);
+    border-radius: var(--radius--lg);
+    background: var(--color--background--light-2);
+    color: var(--color--text--shade-1);
     cursor: pointer;
     transition: var(--transition-fast);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size--2xs);
   }
 
   .toolbar-button:hover {
-    background: var(--color-surface-hover);
-    color: var(--color-primary);
+    background: var(--color--background--light-1);
+    color: var(--color--text--shade-1);
+  }
+
+  .toolbar-button.primary {
+    background: var(--button--color--background--primary);
+    border-color: var(--button--border-color--primary);
+    color: var(--button--color--text--primary);
+  }
+
+  .toolbar-button.primary:hover {
+    background: var(--color--orange-400);
   }
 
   .toolbar-separator {
     width: 1px;
     height: 20px;
-    background: var(--color-border);
-    margin: 0 var(--spacing-xs);
+    background: var(--color--foreground);
+    margin: 0 var(--spacing--2xs);
   }
 
   .workflow-info {
@@ -439,8 +555,8 @@
   }
 
   .workflow-stats {
-    font-size: var(--font-size-xs);
-    color: var(--color-text-muted);
+    font-size: var(--font-size--2xs);
+    color: var(--color--text--tint-1);
   }
 
   .vue-flow-wrapper {
@@ -454,96 +570,10 @@
     background: var(--vf-background);
   }
 
-  .custom-node {
-    background: var(--vf-node-bg);
-    border: 2px solid var(--vf-node-border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-md);
-    min-width: 150px;
-    padding: var(--spacing-md);
-    transition: var(--transition-fast);
-  }
-
-  .custom-node:hover {
-    box-shadow: var(--shadow-lg);
-  }
-
-  .input-node {
-    border-color: var(--color-success);
-  }
-
-  .default-node {
-    border-color: var(--color-primary);
-  }
-
-  .output-node {
-    border-color: var(--color-warning);
-  }
-
-  .node-content {
-    color: var(--vf-node-text);
-    font-weight: var(--font-weight-medium);
-    text-align: center;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--spacing-sm);
-  }
-
-  /* Vue Flow 面板样式 */
-  .workflow-panel {
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-lg);
-    overflow: hidden;
-  }
-
-  .panel-content {
-    padding: var(--spacing-md);
-  }
-
-  .panel-title {
-    font-size: var(--font-size-sm);
-    font-weight: var(--font-weight-semibold);
-    color: var(--color-text);
-    margin-bottom: var(--spacing-sm);
-  }
-
-  .panel-buttons {
-    display: flex;
-    gap: var(--spacing-sm);
-  }
-
-  .panel-button {
-    padding: var(--spacing-xs) var(--spacing-sm);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-sm);
-    background: var(--color-background);
-    color: var(--color-text);
-    font-size: var(--font-size-xs);
-    cursor: pointer;
-    transition: var(--transition-fast);
-  }
-
-  .panel-button:hover {
-    background: var(--color-surface-hover);
-  }
-
-  .panel-button.primary {
-    background: var(--color-primary);
-    border-color: var(--color-primary);
-    color: var(--color-text-inverse);
-  }
-
-  .panel-button.primary:hover {
-    background: var(--color-primary-hover);
-  }
-
   .properties-panel {
     height: 100%;
-    background: var(--color-surface);
-    border-left: 1px solid var(--color-border);
+    background: var(--color--background--light-3);
+    border-left: var(--border);
     overflow: hidden;
     transition: width var(--transition-normal);
   }
