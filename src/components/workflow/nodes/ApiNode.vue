@@ -99,7 +99,7 @@
     try {
       const headers = JSON.parse(target.value || '{}')
       updateData({ headers })
-    } catch (error) {
+    } catch {
       // 如果JSON解析失败，不更新
     }
   }
