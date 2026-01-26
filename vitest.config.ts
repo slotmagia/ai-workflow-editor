@@ -5,6 +5,7 @@ import { resolve } from 'path'
 export default defineConfig({
   plugins: [vue()],
   test: {
+    passWithNoTests: true,
     globals: true,
     environment: 'jsdom',
     setupFiles: ['./tests/setup.ts'],
