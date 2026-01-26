@@ -4,7 +4,7 @@
   import { useWorkflowStore } from '@/stores/workflow'
   import { useUIStore } from '@/stores/ui'
   import NodeToolbar from './workflow/panels/NodeToolbar.vue'
-  import ExecutionPanel from './workflow/panels/ExecutionPanel.vue'
+  import PropertiesPanel from './workflow/panels/PropertiesPanel.vue'
   import LLMNode from './workflow/nodes/LLMNode.vue'
   import ConditionNode from './workflow/nodes/ConditionNode.vue'
   import LoopNode from './workflow/nodes/LoopNode.vue'
@@ -354,7 +354,7 @@
       class="properties-panel"
       :style="{ width: `${uiStore?.layoutConfig.propertiesPanelWidth || 320}px` }"
     >
-      <ExecutionPanel />
+      <PropertiesPanel />
     </div>
   </div>
 </template>
